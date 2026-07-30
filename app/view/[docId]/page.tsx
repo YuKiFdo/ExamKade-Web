@@ -4,6 +4,8 @@ import { PdfViewerClient } from '@/components/PdfViewerClient';
 import { ViewerActions } from '@/components/ViewerActions';
 import { Button } from '@/components/ui/button';
 import { cookies } from 'next/headers';
+import { redirect } from 'next/navigation';
+import { getMeAction } from '@/app/actions/auth';
 
 type Props = {
   params: Promise<{ docId: string }>;
@@ -34,6 +36,11 @@ export default async function ViewPage({ params, searchParams }: Props) {
         </Button>
       </div>
     );
+  }
+
+  const user = await getMeAction();
+  if (!user) {
+    redirect('/login');
   }
 
   const cookieStore = await cookies();

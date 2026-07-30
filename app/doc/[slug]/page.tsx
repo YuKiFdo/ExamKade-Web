@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { api, MEDIUM_LABELS } from '@/lib/api';
+import { ViewPdfButton } from '@/components/ViewPdfButton';
 import { DownloadButton } from '@/components/DownloadButton';
 import { DocumentCard } from '@/components/DocumentCard';
 import { Button } from '@/components/ui/button';
@@ -107,9 +108,7 @@ export default async function DocumentPage({ params }: Props) {
                 </div>
               </div>
               <div className="flex flex-wrap items-center gap-3 w-full sm:w-auto">
-                <Button variant="outline" className="flex-1 sm:flex-none rounded-full border-2 border-slate-200 dark:border-slate-700 font-bold hover:border-indigo-600 hover:text-indigo-600 dark:hover:border-indigo-400 dark:hover:text-indigo-400 transition-colors" render={<Link href={`/view/${document.id}?file=${file.id}`} />}>
-                  View PDF
-                </Button>
+                <ViewPdfButton docId={document.id} fileId={file.id} />
                 <div className="flex-1 sm:flex-none">
                   <DownloadButton fileId={file.id} fileName={formattedFileName} />
                 </div>

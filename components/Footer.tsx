@@ -76,9 +76,15 @@ export function Footer({ initialRoots }: { initialRoots?: any[] }) {
           <p className="text-xs font-medium text-slate-500">
             © {new Date().getFullYear()} ExamKade. All rights reserved.
           </p>
-          <p className="text-xs font-medium text-slate-500">
-            Content published for educational purposes. Copyright belongs to respective owners.
-          </p>
+          <div className="flex items-center gap-4 text-xs font-medium text-slate-500">
+            <Link href="/privacy-policy" className="hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors">
+              Privacy Policy
+            </Link>
+            <span>•</span>
+            <p>
+              Content published for educational purposes.
+            </p>
+          </div>
         </div>
       </div>
     </footer>
