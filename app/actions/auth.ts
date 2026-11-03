@@ -12,11 +12,16 @@ async function getAuthHeaders() {
   };
 }
 
-export async function requestOtpAction(mobile: string, operator?: 'DIALOG' | 'MOBITEL') {
+export async function requestOtpAction(mobile: string, operator?: 'DIALOG' | 'MOBITEL', app?: string) {
+  const appCode = app || process.env.NEXT_PUBLIC_APP_CODE || 'examKade';
   const res = await fetch(`${API_URL}/auth/otp/request`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(operator ? { mobile, operator } : { mobile }),
+    body: JSON.stringify({
+      mobile,
+      ...(operator ? { operator } : {}),
+      app: appCode,
+    }),
   });
   
   if (!res.ok) {
@@ -27,11 +32,18 @@ export async function requestOtpAction(mobile: string, operator?: 'DIALOG' | 'MO
   return res.json();
 }
 
-export async function verifyOtpAction(referenceNo: string, otp: string, name?: string) {
+export async function verifyOtpAction(referenceNo: string, otp: string, name?: string, app?: string) {
+  const appCode = app || process.env.NEXT_PUBLIC_APP_CODE || 'examKade';
   const res = await fetch(`${API_URL}/auth/otp/verify`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ referenceNo, otp, name, source: 'WEB' }),
+    body: JSON.stringify({
+      referenceNo,
+      otp,
+      name,
+      source: 'WEB',
+      app: appCode,
+    }),
   });
 
   if (!res.ok) {
@@ -68,7 +80,6 @@ export async function logoutAction() {
   const cookieStore = await cookies();
   cookieStore.delete('access_token');
 }
-
 
 export async function getMeAction() {
   const res = await fetch(`${API_URL}/auth/me`, {

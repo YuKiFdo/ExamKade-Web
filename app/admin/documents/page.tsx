@@ -7,6 +7,7 @@ import { adminApi } from '@/lib/admin-api';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
+import { Pagination } from '@/components/Pagination';
 
 type Doc = {
   id: string;
@@ -20,25 +21,36 @@ type Doc = {
 export default function AdminDocumentsPage() {
   const router = useRouter();
   const [documents, setDocuments] = useState<Doc[]>([]);
+  const [page, setPage] = useState<number>(1);
+  const [totalPages, setTotalPages] = useState<number>(1);
+  const [total, setTotal] = useState<number>(0);
+  const [loading, setLoading] = useState<boolean>(true);
 
   useEffect(() => {
+    setLoading(true);
     adminApi
-      .documents()
-      .then((r: { documents: Doc[] }) => setDocuments(r.documents))
+      .documents(page)
+      .then((r) => {
+        setDocuments(r.documents as Doc[]);
+        setTotal(r.total || 0);
+        setTotalPages(r.totalPages || 1);
+        setLoading(false);
+      })
       .catch(() => router.push('/admin/login'));
-  }, [router]);
+  }, [router, page]);
 
   const remove = async (id: string) => {
     if (!confirm('Delete this document?')) return;
     await adminApi.deleteDocument(id);
     setDocuments((d) => d.filter((x) => x.id !== id));
+    setTotal((t) => Math.max(0, t - 1));
   };
 
   return (
-    <div>
+    <div className="space-y-6">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-bold">Documents</h1>
+          <h1 className="text-2xl font-bold tracking-tight">Documents</h1>
           <p className="mt-1 text-sm text-muted-foreground">Manage all uploaded documents</p>
         </div>
         <div className="flex items-center gap-2.5">
@@ -59,7 +71,7 @@ export default function AdminDocumentsPage() {
         </div>
       </div>
 
-      <Card className="mt-6">
+      <Card>
         <CardContent className="p-0">
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
@@ -73,39 +85,58 @@ export default function AdminDocumentsPage() {
                 </tr>
               </thead>
               <tbody>
-                {documents.map((doc) => (
-                  <tr key={doc.id} className="border-b transition-colors hover:bg-muted/30">
-                    <td className="px-4 py-3 font-medium">{doc.title}</td>
-                    <td className="px-4 py-3 text-muted-foreground">{doc.category?.name}</td>
-                    <td className="px-4 py-3">
-                      <Badge variant={doc.status === 'PUBLISHED' ? 'default' : 'secondary'}>
-                        {doc.status}
-                      </Badge>
-                    </td>
-                    <td className="px-4 py-3">{doc._count?.downloadLogs ?? 0}</td>
-                    <td className="px-4 py-3">
-                      <div className="flex items-center gap-2">
-                        <Button variant="ghost" size="sm" render={<Link href={`/admin/documents/${doc.id}`} />}>
-                          Edit
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          className="text-destructive hover:text-destructive"
-                          onClick={() => remove(doc.id)}
-                        >
-                          Delete
-                        </Button>
-                      </div>
+                {loading ? (
+                  <tr>
+                    <td colSpan={5} className="p-8 text-center text-muted-foreground">
+                      Loading documents...
                     </td>
                   </tr>
-                ))}
+                ) : documents.length === 0 ? (
+                  <tr>
+                    <td colSpan={5} className="p-8 text-center text-muted-foreground">
+                      No documents yet.
+                    </td>
+                  </tr>
+                ) : (
+                  documents.map((doc) => (
+                    <tr key={doc.id} className="border-b transition-colors hover:bg-muted/30">
+                      <td className="px-4 py-3 font-medium">{doc.title}</td>
+                      <td className="px-4 py-3 text-muted-foreground">{doc.category?.name}</td>
+                      <td className="px-4 py-3">
+                        <Badge variant={doc.status === 'PUBLISHED' ? 'default' : 'secondary'}>
+                          {doc.status}
+                        </Badge>
+                      </td>
+                      <td className="px-4 py-3">{doc._count?.downloadLogs ?? 0}</td>
+                      <td className="px-4 py-3">
+                        <div className="flex items-center gap-2">
+                          <Button variant="ghost" size="sm" render={<Link href={`/admin/documents/${doc.id}`} />}>
+                            Edit
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className="text-destructive hover:text-destructive"
+                            onClick={() => remove(doc.id)}
+                          >
+                            Delete
+                          </Button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))
+                )}
               </tbody>
             </table>
           </div>
-          {documents.length === 0 && (
-            <p className="p-8 text-center text-muted-foreground">No documents yet.</p>
-          )}
+
+          <Pagination
+            page={page}
+            totalPages={totalPages}
+            total={total}
+            limit={20}
+            onPageChange={setPage}
+          />
         </CardContent>
       </Card>
     </div>

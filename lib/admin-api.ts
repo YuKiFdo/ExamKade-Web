@@ -1,5 +1,60 @@
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001/api/web';
 
+export type Application = {
+  id: string;
+  name: string;
+  code: string;
+  dialogAppId?: string | null;
+  dialogPassword?: string | null;
+  dialogAppHash?: string | null;
+  mobitelAppId?: string | null;
+  mobitelPassword?: string | null;
+  mobitelAppHash?: string | null;
+  createdAt: string;
+  updatedAt: string;
+  _count?: { users: number };
+};
+
+export type DownloadItem = {
+  id: string;
+  createdAt: string;
+  user: {
+    mobile: string;
+    operator: string;
+    appCode?: string;
+    app?: { name: string; code: string } | null;
+  };
+  document: { title: string; slug: string };
+  documentFile: { medium: string; fileName: string };
+};
+
+export type AdminUser = {
+  id: string;
+  mobile: string;
+  name?: string | null;
+  operator: string;
+  subscriptionStatus: string;
+  registrationSource: string;
+  subscribedAt?: string;
+  appCode?: string;
+  app?: { id: string; name: string; code: string } | null;
+  _count?: { downloadLogs: number };
+};
+
+export type PaginatedUsers = {
+  users: AdminUser[];
+  total: number;
+  page: number;
+  totalPages: number;
+};
+
+export type PaginatedDownloads = {
+  downloads: DownloadItem[];
+  total: number;
+  page: number;
+  totalPages: number;
+};
+
 async function adminFetch<T>(path: string, options?: RequestInit): Promise<T> {
   const res = await fetch(`${API_URL}/admin${path}`, {
     ...options,
@@ -30,28 +85,39 @@ export const adminApi = {
       downloads: number;
       todayDownloads: number;
     }>('/dashboard'),
-  users: (source?: string) =>
-    adminFetch<
-      {
-        id: string;
-        mobile: string;
-        operator: string;
-        subscriptionStatus: string;
-        registrationSource: string;
-        subscribedAt?: string;
-        _count?: { downloadLogs: number };
-      }[]
-    >(`/users${source && source !== 'ALL' ? `?source=${source}` : ''}`),
-  downloads: () =>
-    adminFetch<
-      {
-        id: string;
-        createdAt: string;
-        user: { mobile: string; operator: string };
-        document: { title: string; slug: string };
-        documentFile: { medium: string; fileName: string };
-      }[]
-    >('/downloads'),
+  users: (
+    filterOrOptions?: { page?: number; limit?: number; source?: string; app?: string } | string,
+    app?: string,
+  ) => {
+    const params = new URLSearchParams();
+    if (typeof filterOrOptions === 'object' && filterOrOptions !== null) {
+      if (filterOrOptions.page) params.append('page', filterOrOptions.page.toString());
+      if (filterOrOptions.limit) params.append('limit', filterOrOptions.limit.toString());
+      if (filterOrOptions.source && filterOrOptions.source !== 'ALL') params.append('source', filterOrOptions.source);
+      if (filterOrOptions.app && filterOrOptions.app !== 'ALL') params.append('app', filterOrOptions.app);
+    } else {
+      if (filterOrOptions && filterOrOptions !== 'ALL') params.append('source', filterOrOptions);
+      if (app && app !== 'ALL') params.append('app', app);
+    }
+    const qs = params.toString();
+    return adminFetch<PaginatedUsers>(`/users${qs ? `?${qs}` : ''}`);
+  },
+  applications: () => adminFetch<Application[]>('/applications'),
+  getApplication: (id: string) => adminFetch<Application>(`/applications/${id}`),
+  createApplication: (data: Partial<Application>) =>
+    adminFetch<Application>('/applications', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
+  updateApplication: (id: string, data: Partial<Application>) =>
+    adminFetch<Application>(`/applications/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(data),
+    }),
+  deleteApplication: (id: string) =>
+    adminFetch<{ id: string }>(`/applications/${id}`, { method: 'DELETE' }),
+  downloads: (page = 1, limit = 20) =>
+    adminFetch<PaginatedDownloads>(`/downloads?page=${page}&limit=${limit}`),
   facets: () =>
     adminFetch<{ id: string; label: string; facetKey: string; slug: string; sortOrder: number }[]>('/facets'),
   getFacet: (id: string) =>
@@ -92,84 +158,6 @@ export const adminApi = {
         allowedFilters: string[];
       }[]
     >(`/categories${rootType ? `?rootType=${rootType}` : ''}`),
-  documents: (page = 1) =>
-    adminFetch<{
-      documents: {
-        id: string;
-        title: string;
-        slug: string;
-        status: string;
-        category?: { name: string };
-        _count?: { downloadLogs: number };
-      }[];
-    }>(`/documents?page=${page}`),
-  getDocument: (id: string) =>
-    adminFetch<{
-      id: string;
-      title: string;
-      status: string;
-      files: { id: string; medium: string; fileName: string }[];
-    }>(`/documents/${id}`),
-  createDocument: (data: object) =>
-    adminFetch<{ id: string }>('/documents', {
-      method: 'POST',
-      body: JSON.stringify(data),
-    }),
-  updateDocument: (id: string, data: object) =>
-    adminFetch(`/documents/${id}`, {
-      method: 'PATCH',
-      body: JSON.stringify(data),
-    }),
-  deleteDocument: (id: string) =>
-    adminFetch(`/documents/${id}`, { method: 'DELETE' }),
-  uploadFile: (
-    documentId: string,
-    medium: string,
-    file: File,
-    onProgress?: (percent: number) => void,
-  ) => {
-    return new Promise<any>((resolve, reject) => {
-      const xhr = new XMLHttpRequest();
-      const form = new FormData();
-      form.append('file', file);
-      form.append('medium', medium);
-
-      if (onProgress && xhr.upload) {
-        xhr.upload.addEventListener('progress', (event) => {
-          if (event.lengthComputable) {
-            const percent = Math.round((event.loaded / event.total) * 100);
-            onProgress(percent);
-          }
-        });
-      }
-
-      xhr.addEventListener('load', () => {
-        if (xhr.status >= 200 && xhr.status < 300) {
-          try {
-            resolve(JSON.parse(xhr.responseText));
-          } catch {
-            resolve(xhr.responseText);
-          }
-        } else {
-          try {
-            const err = JSON.parse(xhr.responseText);
-            reject(new Error(err.message || `Request failed: ${xhr.status}`));
-          } catch {
-            reject(new Error(`Request failed: ${xhr.status}`));
-          }
-        }
-      });
-
-      xhr.addEventListener('error', () => reject(new Error('Network error during upload')));
-      xhr.addEventListener('abort', () => reject(new Error('Upload aborted')));
-
-      xhr.open('POST', `${API_URL}/admin/documents/${documentId}/files`);
-      xhr.withCredentials = true;
-      xhr.send(form);
-    });
-  },
-  deleteFile: (fileId: string) =>
-    adminFetch(`/files/${fileId}`, { method: 'DELETE' }),
   createCategory: (data: {
     name: string;
     slug: string;
@@ -178,7 +166,7 @@ export const adminApi = {
     sortOrder?: number;
     allowedFilters?: string[];
   }) =>
-    adminFetch<{ id: string; name: string }>('/categories', {
+    adminFetch<{ id: string }>('/categories', {
       method: 'POST',
       body: JSON.stringify(data),
     }),
@@ -198,6 +186,106 @@ export const adminApi = {
     }),
   deleteCategory: (id: string) =>
     adminFetch(`/categories/${id}`, { method: 'DELETE' }),
+  documents: (page = 1) =>
+    adminFetch<{
+      documents: {
+        id: string;
+        title: string;
+        slug: string;
+        status: string;
+        category: { name: string };
+        files: { id: string; medium: string; fileName: string; sizeBytes: number }[];
+      }[];
+      total: number;
+      page: number;
+      totalPages: number;
+    }>(`/documents?page=${page}`),
+  getDocument: (id: string) =>
+    adminFetch<{
+      id: string;
+      title: string;
+      slug: string;
+      status: string;
+      description?: string | null;
+      category: { id: string; name: string };
+      facets: { facetValue: { id: string; label: string; facetKey: string; slug: string } }[];
+      files: { id: string; medium: string; fileName: string; sizeBytes: number }[];
+    }>(`/documents/${id}`),
+  createDocument: (data: {
+    title: string;
+    slug?: string;
+    description?: string;
+    categoryId: string;
+    facetValueIds?: string[];
+    status?: string;
+  }) =>
+    adminFetch<{ id: string }>('/documents', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
+  updateDocument: (
+    id: string,
+    data: Partial<{
+      title: string;
+      slug: string;
+      description: string;
+      categoryId: string;
+      facetValueIds: string[];
+      status: string;
+    }>,
+  ) =>
+    adminFetch(`/documents/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(data),
+    }),
+  deleteDocument: (id: string) =>
+    adminFetch(`/documents/${id}`, { method: 'DELETE' }),
+  uploadFile: (
+    documentId: string,
+    medium: string,
+    file: File,
+    onProgress?: (percent: number) => void,
+  ) =>
+    new Promise<{ id: string; medium: string; fileName: string; sizeBytes: number }>((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      const formData = new FormData();
+      formData.append('file', file);
+      formData.append('medium', medium);
+
+      xhr.withCredentials = true;
+
+      xhr.upload.addEventListener('progress', (e) => {
+        if (e.lengthComputable && onProgress) {
+          onProgress(Math.round((e.loaded / e.total) * 100));
+        }
+      });
+
+      xhr.addEventListener('load', () => {
+        if (xhr.status >= 200 && xhr.status < 300) {
+          try {
+            resolve(JSON.parse(xhr.responseText));
+          } catch {
+            resolve({} as any);
+          }
+        } else {
+          try {
+            const err = JSON.parse(xhr.responseText);
+            reject(new Error(err.message || `Upload failed: ${xhr.status}`));
+          } catch {
+            reject(new Error(`Upload failed: ${xhr.status}`));
+          }
+        }
+      });
+
+      xhr.addEventListener('error', () => {
+        reject(new Error('Network error during file upload'));
+      });
+
+      xhr.open('POST', `${API_URL}/admin/documents/${documentId}/files`);
+      xhr.send(formData);
+    }),
+  deleteFile: (id: string) =>
+    adminFetch(`/files/${id}`, { method: 'DELETE' }),
   getLoginWarning: () =>
     adminFetch<{ showWarning: boolean }>('/settings/login-warning'),
   toggleLoginWarning: (showWarning: boolean) =>
